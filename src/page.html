@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#a8c0db">
+  <title>Pixelword</title>
+  <link rel="icon" href="data:,">
+  <style>
+    *{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+    body{margin:0;overflow:hidden;background:#a8c0db;color:white;font:600 14px/1.4 "Microsoft YaHei",system-ui,sans-serif;touch-action:none}
+    canvas,img{image-rendering:pixelated}
+    #field{position:fixed;inset:0;width:100%;height:100%;outline:0;touch-action:none;cursor:crosshair}
+    .hud{pointer-events:none;position:fixed;display:flex;align-items:center}
+    .cut{clip-path:polygon(0 6px,3px 6px,3px 3px,6px 3px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 3px) calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px))}
+    .wallet{background:#1c263c;padding:3px}
+    .inside{display:flex;gap:12px;align-items:center;padding:10px 15px 10px 12px;background:#303e59;box-shadow:inset 0 3px #50647c,inset 0 -3px #233047}
+    #count{display:block;height:24px;filter:drop-shadow(0 2px #1b2942)}
+    #coin{height:32px;width:30px}
+    #guide{bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);gap:12px;background:#1e3049ee;padding:10px 16px;white-space:nowrap;box-shadow:inset 0 2px #50617b,inset 0 -3px #15283c;transition:opacity .35s}
+    #guide i{height:17px;width:1px;background:#8fa2b6}
+    #guide span{display:flex;align-items:center;gap:4px}
+    #guide kbd{font:800 14px/24px 'Consolas',monospace;color:#243348;background:#f5f5ed;box-shadow:0 2px #a6b4c6;border-radius:4px;text-align:center;width:23px;display:inline-block}
+    #guide span span{margin-left:5px}
+    #guide .touch{display:none}
+    #guide.gone{opacity:0}
+    #warning{inset:40% 0 auto;text-align:center;position:fixed;padding:12px;color:#202c42}
+    @media(pointer:coarse),(max-width:480px){
+      #guide .touch{display:block}
+      #guide .desktop,#guide i{display:none}
+      #guide{font-size:13px}
+    }
+    /* UI */
+    /* EDITOR */
+  </style>
+</head>
+<body>
+  <canvas id="field" tabindex="0" aria-label="像素地图。按 WASD、方向键或点按地图移动，滚轮缩放，经过瓦片自动拾取像素币。"></canvas>
+  <div id="light" aria-hidden="true"></div>
+  <canvas id="effects" aria-hidden="true"></canvas>
+  <div class="hud" id="counter">
+    <div id="balance" class="wallet cut"><div class="inside cut">
+      <img id="coin" width="30" height="32" alt="">
+      <canvas id="count" width="80" height="8" role="status" aria-live="polite" aria-label="0 PX"></canvas>
+    </div></div>
+    <div id="modes" role="group" aria-label="人物和模式切换" class="cut wallet">
+      <button class="cut" id="characters-button" aria-label="更换人物" aria-haspopup="dialog" aria-controls="characters" title="更换人物" disabled>
+        <canvas id="portrait" width="32" height="32" aria-hidden="true"></canvas>
+      </button>
+      <button id="play-mode" aria-label="游玩模式" aria-pressed="true" title="游玩模式（E 切换）" class="cut">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h12v2h2v3h1v9h-4v-2h-2v-2H7v2H5v2H1V8h1V5h2zM5 6v2H3v2h2v2h2v-2h2V8H7V6zm7 3v2h2V9zm3-3v2h2V6z" fill-rule="evenodd"/></svg>
+      </button>
+      <button id="edit-mode" aria-label="编辑模式" aria-pressed="false" aria-controls="tile-tools" title="编辑模式（E 切换）" class="cut">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 1h3v2h2v2h1v2h-2v2h-2V7h-2V5h-2V3h2zM10 5l5 5-8 8-6 1 1-6zm-6 9-1 3 3-1z" fill-rule="evenodd"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="hud" id="world-links">
+    <button class="wallet cut" id="weather-button" aria-label="吉林市丰满区天气和北京时间" aria-haspopup="dialog" aria-controls="weather" disabled>
+      <span class="inside cut">
+        <canvas id="symbol" width="24" height="24" aria-hidden="true"></canvas>
+        <span><time id="clock">--:--</time><span id="condition">同步中</span></span>
+      </span>
+    </button>
+    <a id="open-source" class="wallet cut" href="https://github.com/zrbyhelp/pixelword" target="_blank" rel="noopener noreferrer" title="在 GitHub 查看源码" aria-label="开源，在 GitHub 查看 Pixelword 源码">
+      <span class="inside cut"><!-- GITHUB -->开源</span>
+    </a>
+  </div>
+  <section id="tile-tools" aria-label="编辑脚下瓦片" hidden>
+    <div id="layers" class="cut wallet" hidden>
+      <div class="cut">
+        <header>地图图层<button id="close-layers" class="close" aria-label="关闭图层"></button></header>
+        <div id="layer-list" role="group" aria-label="选择编辑图层"></div>
+        <div id="layer-add">
+          <button id="add-below" title="在人物下方新增一层">＋ 人物下方</button>
+          <button id="add-above" title="在人物上方新增一层">＋ 人物上方</button>
+        </div>
+      </div>
+    </div>
+    <div id="toolbox" class="cut wallet">
+      <div class="cut tools-in">
+        <div class="tool-line">
+          <button id="layers-toggle" class="cut" aria-expanded="false" aria-controls="layers" title="选择地图图层">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 6l9-5 9 5-9 5zM1 9l9 5 9-5v3l-9 5-9-5z"/></svg>
+            <span id="layer-name">地面</span>
+            <svg class="chevron" viewBox="0 0 12 8" aria-hidden="true"><path d="M0 8V5h2V3h2V1h4v2h2v2h2v3H9V6H7V4H5v2H3v2z"/></svg>
+          </button>
+          <div class="tile-info"><span id="tile-position"></span><span id="tile-owner"></span></div>
+          <span id="brush-name"></span>
+          <button id="paint" class="cut" disabled title="只修改脚下这一格（空格键）">选择瓦片</button>
+        </div>
+        <div id="palette" role="group" aria-label="瓦片素材"></div>
+        <div class="tool-note" role="status" id="tile-message"></div>
+      </div>
+    </div>
+    <input type="file" accept="image/png,.png" id="tile-upload" aria-label="导入 48×48 PNG 瓦片" hidden>
+  </section>
+  <div class="hud cut" id="guide">
+    <span class="desktop"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>或方向键移动</span></span>
+    <i></i>
+    <span class="desktop">点击地面行走</span>
+    <i></i>
+    <span class="desktop">滚轮缩放</span>
+    <span class="touch">点按地面行走，长按连续移动</span>
+  </div>
+  <dialog id="characters" class="cut" aria-labelledby="characters-heading">
+    <div class="panel cut">
+      <header><h2 id="characters-heading">更换人物</h2><button class="close" aria-label="关闭" autofocus></button></header>
+      <div class="landscape cut">
+        <canvas id="preview" width="180" height="78" aria-label="人物预览"></canvas>
+        <button id="turn-left" class="turn cut" aria-label="向左转" title="向左转"></button>
+        <button id="turn-right" class="turn cut" aria-label="向右转" title="向右转"></button>
+      </div>
+      <div class="person-info">
+        <strong id="person-name" dir="auto"></strong>
+        <span id="current" class="tag">使用中</span>
+        <button id="remove" aria-label="移除人物" title="移除人物" hidden>
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M7 1h4v2h5v2H2V3h5zM4 6h10v10H4zm2 2v6h2V8zm4 0v6h2V8z" fill-rule="evenodd"/></svg>
+        </button>
+      </div>
+      <div id="people" role="group" aria-label="选择人物" hidden></div>
+      <section id="sheet-spec" class="cut" aria-labelledby="sheet-heading">
+        <div class="spec-title">
+          <h3 id="sheet-heading">单人行走图规范</h3>
+          <a id="template" download="$Rover.png" title="下载不含标注和网格的透明 PNG">
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M7 1h2v6h2V5h2v3h-2v2H9v2H7v-2H5V8H3V5h2v2h2zM1 11h2v2h10v-2h2v4H1z"/></svg>
+            下载示例 PNG
+          </a>
+        </div>
+        <div class="spec-body">
+          <figure aria-label="单人行走图排版">
+            <div class="column-labels"><span>迈步</span><span>站立</span><span>迈步</span></div>
+            <div class="row-labels"><span>下</span><span>左</span><span>右</span><span>上</span></div>
+            <div class="frames"><img id="sheet-example" width="144" height="192" alt="十二帧人物行走图。行从上到下为下、左、右、上，列从左到右为迈步、站立、迈步。"></div>
+          </figure>
+          <div class="spec-copy">
+            <strong>144 × 192 px</strong>
+            <p>透明 PNG，每帧 48 × 48 px</p>
+            <p>3 列 × 4 行，朝向依次为下、左、右、上。停下用中列，行走按第 2 → 1 → 2 → 3 列循环。</p>
+            <p>12 帧齐全，脚底对齐。帧间无间隔，整图无外边距。</p>
+          </div>
+        </div>
+      </section>
+      <input id="character-file" type="file" accept="image/png,.png" aria-label="选择单人行走图 PNG" hidden>
+      <p id="character-error" role="alert" hidden></p>
+      <div id="character-actions" class="actions">
+        <button id="upload" class="action primary cut">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M9 1h2v2h2v2h2v2h2v2h-4V7h-2v6H9V7H7v2H3V7h2V5h2V3h2zM2 12h2v4h12v-4h2v6H2z"/></svg>
+          <span>上传人物</span>
+        </button>
+        <button id="apply" class="action primary cut" hidden>使用人物</button>
+      </div>
+      <div id="remove-actions" hidden>
+        <p id="remove-tip"></p>
+        <div class="actions">
+          <button id="keep" class="action cut">取消</button>
+          <button id="confirm-remove" class="action danger cut">确认移除</button>
+        </div>
+      </div>
+      <p id="character-tip" class="note">人物只保存在本机的当前浏览器中</p>
+    </div>
+  </dialog>
+  <dialog id="weather" class="cut" aria-labelledby="weather-heading">
+    <div class="panel cut">
+      <header><h2 id="weather-heading">吉林市 · 丰满区</h2><button class="close" aria-label="关闭" autofocus></button></header>
+      <div class="landscape cut">
+        <canvas id="skyline" width="180" height="78" aria-hidden="true"></canvas>
+        <div class="weather-caption">
+          <span id="forecast"></span><span id="phase"></span>
+        </div>
+      </div>
+      <div class="weather-row"><span>北京时间</span><time id="beijing"></time></div>
+      <div class="almanac">
+        <div><span>日出</span><b id="sunrise"></b></div>
+        <div><span>日落</span><b id="sunset"></b></div>
+        <div><span>风向风速</span><b id="wind"></b></div>
+        <div><span>相对湿度</span><b id="humidity"></b></div>
+      </div>
+      <div class="weather-row" id="sync"><span id="report" role="status"></span><button id="retry" hidden>重试</button></div>
+      <p class="note" id="credit">天气数据来自 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · <a href="https://atmosphere.copernicus.eu/" target="_blank" rel="noopener noreferrer">CAMS</a></p>
+    </div>
+  </dialog>
+  <div id="warning" hidden>页面加载失败，请刷新重试。</div>
+  <!-- LICENCE -->
+  <!-- GAME -->
+</body>
+</html>

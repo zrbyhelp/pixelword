@@ -1,0 +1,511 @@
+#tile-tools {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 3px 0 #101c3870);
+  color: #ecf5ff;
+}
+#modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+}
+#modes button,
+#layers-toggle,
+#paint,
+#layer-add button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: #344661;
+  color: #cee0f4;
+  box-shadow:
+    inset 0 3px #4b6180,
+    inset 0 -3px #26344c;
+  height: 45px;
+  min-width: 0;
+  font-size: 15px;
+}
+#modes svg {
+  width: 26px;
+  height: 26px;
+  fill: currentColor;
+}
+#tile-tools svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+#modes #play-mode[aria-pressed='true'] {
+  background: #83e3cc;
+  color: #183c42;
+  box-shadow:
+    inset 0 3px #baf9df,
+    inset 0 -4px #42a49e;
+}
+#modes #edit-mode[aria-pressed='true'],
+#paint {
+  background: #ffcf59;
+  color: #492e19;
+  box-shadow:
+    inset 0 3px #fff0a4,
+    inset 0 -4px #da8c28;
+}
+#modes button:focus-visible,
+#tile-tools button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -4px;
+}
+#tile-tools {
+  width: min(716px, calc(100% - 24px));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+}
+#toolbox {
+  border-bottom: 1px solid #182339;
+}
+.tools-in,
+#layers > div {
+  background: #2a3b57;
+  box-shadow:
+    inset 0 3px #506580,
+    inset 0 -3px #1f2d46;
+  padding: 12px 13px 9px;
+}
+.tool-line,
+.tile-info,
+#layers header,
+#layer-add,
+.layer-row,
+.layer-select {
+  display: flex;
+  align-items: center;
+}
+.tool-line {
+  gap: 13px;
+  min-height: 40px;
+  margin-bottom: 9px;
+}
+#layers-toggle {
+  height: 38px;
+  padding: 0 12px;
+  min-width: 110px;
+  font-size: 14px;
+  color: #f6fbff;
+  background: #455d80;
+  box-shadow:
+    inset 0 2px #6782a5,
+    inset 0 -3px #20304b;
+}
+#layers-toggle svg {
+  width: 17px;
+  height: 17px;
+  color: #b8d7f7;
+}
+#layers-toggle .chevron {
+  width: 10px;
+  height: 8px;
+  margin-left: 3px;
+}
+#layers-toggle[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+#layers-toggle[aria-expanded='true'] {
+  color: #ffdf7b;
+}
+.tile-info {
+  gap: 9px;
+  font:
+    600 13px/1.4 'Microsoft YaHei',
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+#tile-position {
+  color: #d8e6f4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#tile-owner {
+  font-size: 12px;
+  color: #caddee;
+  background: #1c2d47;
+  white-space: nowrap;
+  padding: 3px 7px;
+  border-radius: 2px;
+}
+#tile-owner.mine {
+  background: #1d4b50;
+  color: #85e9c6;
+}
+#tile-owner.other {
+  color: #e2cbff;
+  background: #503977;
+}
+#brush-name {
+  color: #ffdf86;
+  margin-left: auto;
+  font-size: 13px;
+}
+#paint {
+  min-width: 136px;
+  height: 40px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+#paint:disabled {
+  color: #bbcee4;
+  background: #374964;
+  box-shadow:
+    inset 0 2px #506684,
+    inset 0 -3px #1d2d47;
+}
+#palette {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 5px;
+}
+.swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  white-space: nowrap;
+  position: relative;
+  color: #d8e6f5;
+}
+.brush-icon {
+  width: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  background: #17263f;
+  box-shadow: inset 0 0 0 2px #4d6180;
+}
+#palette canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.swatch[aria-pressed='true'] {
+  color: #ffda6a;
+}
+.swatch[aria-pressed='true'] .brush-icon {
+  background: #ffd56c;
+  box-shadow: inset 0 0 0 3px #ffd56c;
+}
+.swatch[aria-pressed='true'] .brush-icon:after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  background: #ffd56c;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+#palette .utility {
+  color: #bfdaee;
+}
+#palette .utility svg {
+  width: 52%;
+  height: 52%;
+  grid-area: 1 / 1;
+}
+#palette .utility[aria-pressed='true'] .brush-icon {
+  background: #514945;
+  color: #ffe586;
+}
+#palette .custom-icon canvas {
+  grid-area: 1/1;
+}
+#palette .custom-icon svg {
+  align-self: end;
+  justify-self: end;
+  width: 39%;
+  height: 39%;
+  background: #1c2b44;
+  color: #e8f2ff;
+  padding: 2px;
+}
+.tool-note {
+  text-align: center;
+  min-height: 18px;
+  margin-top: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #aec7df;
+  line-height: 1.5;
+}
+.tool-note[data-kind='error'] {
+  color: #ffb3a5;
+}
+.tool-note[data-kind='ok'] {
+  color: #88eac8;
+}
+#layers {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(100%, 254px);
+}
+#layers > div {
+  padding: 7px 10px 11px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  max-height: calc(100dvh - 270px);
+}
+#layers header {
+  height: 36px;
+  padding: 0 6px;
+  justify-content: space-between;
+  letter-spacing: 1px;
+}
+#layers .close:before {
+  height: 12px;
+  width: 12px;
+}
+#layer-list {
+  background: #1b2942;
+  padding: 3px;
+}
+.layer-row {
+  min-height: 38px;
+  gap: 6px;
+  border-radius: 2px;
+  color: #cadcee;
+}
+.layer-row.selected {
+  color: #ffdb77;
+  background: #425573;
+  box-shadow: inset 3px 0 #ffce55;
+}
+.layer-row.muted {
+  opacity: 0.65;
+}
+.layer-select {
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  gap: 9px;
+  height: 38px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.layer-select canvas {
+  width: 28px;
+  height: 28px;
+}
+.slot-empty {
+  width: 28px;
+  height: 28px;
+  background: repeating-conic-gradient(#8292ae44 0 25%, #15223866 0 50%) center/12px 12px;
+}
+#layers .eye {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+}
+#layers .eye svg {
+  width: 18px;
+}
+#divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  color: #8fdccf;
+  font-size: 12px;
+  min-height: 28px;
+}
+#divider:before,
+#divider:after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: #4c6878;
+}
+#layer-add {
+  margin-top: 8px;
+  gap: 6px;
+}
+#layer-add button {
+  font-size: 12px;
+  height: 36px;
+  flex: 1;
+  min-width: 0;
+}
+body.editing #guide {
+  display: none;
+}
+@media (max-width: 620px) {
+  #tile-tools {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: min(426px, calc(100% - 16px));
+  }
+  .tools-in {
+    padding: 9px 9px 7px;
+  }
+  #palette {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px 5px;
+  }
+  .swatch {
+    font-size: 11px;
+    gap: 2px;
+  }
+  .brush-icon {
+    width: min(100%, 47px);
+  }
+  .tool-line {
+    gap: 7px;
+    min-height: 36px;
+    margin-bottom: 7px;
+  }
+  #brush-name {
+    display: none;
+  }
+  #layers-toggle {
+    min-width: 0;
+    padding: 0 8px;
+    height: 36px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  #paint {
+    margin-left: auto;
+    min-width: 98px;
+    font-size: 13px;
+    height: 36px;
+    padding: 0 9px;
+  }
+  .tile-info {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    font-size: 11px;
+  }
+  #tile-position {
+    max-width: 110px;
+  }
+  #tile-owner {
+    padding: 1px 4px;
+    font-size: 11px;
+  }
+  .tool-note {
+    margin-top: 5px;
+    font-size: 11px;
+  }
+  #layers > div {
+    max-height: calc(100dvh - 353px);
+  }
+}
+@media (max-height: 640px) and (max-width: 620px) {
+  .brush-icon {
+    width: min(100%, 39px);
+  }
+  .swatch {
+    font-size: 10px;
+  }
+  #layers > div {
+    max-height: calc(100dvh - 330px);
+  }
+}
+/* Keep the active cell visible while picking a layer on narrow screens. */
+@media (max-width: 620px) and (min-height: 511px) {
+  #layers {
+    position: relative;
+    bottom: auto;
+    width: 100%;
+  }
+  #layers:not([hidden]) + #toolbox {
+    display: none;
+  }
+  #layers > div {
+    max-height: min(340px, calc(50dvh - 62px));
+    padding: 3px 9px 8px;
+  }
+  #layers header {
+    height: 31px;
+  }
+  #layer-add {
+    margin-top: 5px;
+  }
+  #layer-add button {
+    height: 31px;
+  }
+  .layer-row,
+  .layer-select,
+  #layers .eye {
+    min-height: 33px;
+    height: 33px;
+  }
+  #divider {
+    min-height: 21px;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  #tile-tools {
+    width: min(636px, calc(100% - 16px));
+    bottom: 5px;
+  }
+  #palette {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .tools-in {
+    padding: 6px 8px;
+  }
+  .tool-line {
+    margin-bottom: 5px;
+    gap: 9px;
+    min-height: 32px;
+  }
+  #paint,
+  #layers-toggle {
+    height: 32px;
+    font-size: 13px;
+  }
+  .brush-icon {
+    max-width: 38px;
+  }
+  .swatch {
+    gap: 0;
+    font-size: 10px;
+  }
+  .tool-note {
+    margin: 2px 0 0;
+    font-size: 10px;
+    min-height: 14px;
+  }
+  #layers > div {
+    max-height: calc(100dvh - 142px);
+  }
+  #layers {
+    width: 214px;
+  }
+  .tile-info {
+    flex-direction: row;
+    gap: 6px;
+    align-items: center;
+  }
+}
+@media (max-width: 830px) and (min-width: 621px) and (min-height: 511px) {
+  #layers {
+    width: 212px;
+  }
+  #layers > div {
+    max-height: calc(100dvh - 340px);
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "pixelword",
+  "version": "0.1.0",
+  "description": "A shared 48×48 pixel tile world built with Three.js and WebGL",
+  "license": "MIT",
+  "repository": "github:zrbyhelp/pixelword",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/build.mjs --serve",
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/test.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12",
+    "playwright-core": "^1.66.1",
+    "pngjs": "^7.0.0"
+  }
+}
