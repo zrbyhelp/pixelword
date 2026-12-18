@@ -1,4 +1,6 @@
 import { editCell, editStamp, footprint, tileKey } from './tiles.js';
+import { editArea, points } from './areas.js';
+import { layoutFor, reorder } from './layer-order.js';
 
 function playerId() {
   const key = 'pixelword.builder.v1';
@@ -30,28 +32,45 @@ function localRequest(db, req) {
     const key = tileKey(req.x, req.y);
     const amount = store.get('spent');
     const stamp = req.action === 'stamp';
-    const cells = stamp ? footprint(req) : null;
+    const batch = req.action === 'batch';
+    const ordering = req.action === 'order';
+    const cells = batch
+      ? [...points(req.area), ...(req.op === 'paste' ? points(req.source) : [])]
+      : stamp
+        ? footprint(req)
+        : null;
     const requests = cells?.map(({ x, y }) => store.get(tileKey(x, y)));
     // IndexedDB completes requests in order inside one transaction. Only read
     // the cells in the footprint, even if the offline map is very large.
-    const record = read ? store.getAll() : (requests?.at(-1) ?? store.get(key));
+    const record = read || ordering ? store.getAll() : (requests?.at(-1) ?? store.get(key));
     let output;
     record.onsuccess = () => {
       const spent = amount.result ?? 0;
-      if (read) {
+      if (read || ordering) {
+        const levels = record.result.filter((row) => row?.level).map((row) => row.level);
+        const layout = layoutFor(
+          record.result.find((row) => row?.order),
+          levels,
+        );
+        if (ordering) {
+          output = reorder(req, layout);
+          if (!output.error) store.put(output.layout, 'layout');
+          return;
+        }
         output = {
           tiles: record.result.filter((row) => row?.layers),
-          levels: record.result.filter((row) => row?.level).map((row) => row.level),
+          layout,
           spent,
         };
         return;
       }
-      if (stamp) {
+      if (stamp || batch) {
         const rows = new Map(cells?.map(({ x, y }, i) => [tileKey(x, y), requests[i].result]));
-        output = editStamp(req, (x, y) => rows.get(tileKey(x, y)), spent);
+        const edit = batch ? editArea : editStamp;
+        output = edit(req, (x, y) => rows.get(tileKey(x, y)), spent);
       } else output = editCell(req, record.result, spent);
       if (output.error) {
-        if (!stamp) output.tile = record.result;
+        if (!stamp && !batch) output.tile = record.result;
         output.spent = spent;
         return;
       }

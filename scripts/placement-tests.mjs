@@ -172,7 +172,7 @@ export async function checkStampApi(base) {
   );
 }
 
-async function scene(browser, url, observe, start = 720, options = {}) {
+export async function scene(browser, url, observe, start = 720, options = {}) {
   const page = await browser.newPage({
     viewport: { width: 1180, height: 820 },
     reducedMotion: 'reduce',
@@ -197,10 +197,10 @@ async function scene(browser, url, observe, start = 720, options = {}) {
   return page;
 }
 
-const pose = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('pixelword.v1.pose')));
-const amount = (p, n) =>
+export const pose = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('pixelword.v1.pose')));
+export const amount = (p, n) =>
   p.waitForFunction((n) => document.querySelector('#count').getAttribute('aria-label') === n + ' PX', n);
-const drag = async (p, from, to) => {
+export const drag = async (p, from, to) => {
   await p.mouse.move(...from);
   await p.mouse.down();
   await p.mouse.move(...to, { steps: 5 });
@@ -234,17 +234,21 @@ export async function checkContinuous(browser, url, observe) {
     assert.equal(writes.length, 1);
     assert.equal(writes[0].x, Math.floor(writes[0].px + 0.5));
     const from = await pose(p);
-    const target = Math.floor(from.x + 6.5);
     await p.mouse.click(590 + 6 * 48, 431);
+    await p.locator('#area-bar').waitFor();
+    await p.waitForTimeout(350);
+    assert.deepEqual(await pose(p), from, 'a map click only selects while editing');
+    await p.keyboard.press('Escape');
+    await p.keyboard.down('ArrowRight');
     await p.waitForFunction((x) => JSON.parse(localStorage.getItem('pixelword.v1.pose')).x > x + 0.6, from.x);
     await p.locator('#paint').click();
     await amount(p, 1022);
-    await p.waitForFunction(
-      (x) => Math.abs(JSON.parse(localStorage.getItem('pixelword.v1.pose')).x - x) < 1e-6,
-      target,
-    );
     assert.equal(writes.length, 2);
-    assert(writes[1].x < target);
+    await p.waitForFunction(
+      (x) => JSON.parse(localStorage.getItem('pixelword.v1.pose')).x > x + 2.6,
+      writes[1].x,
+    );
+    await p.keyboard.up('ArrowRight');
     const view = await p.evaluate(async () =>
       (
         await fetch('/api/tiles', {
@@ -261,7 +265,7 @@ export async function checkContinuous(browser, url, observe) {
     );
     assert.deepEqual(view.tiles.map((tile) => tile.x).sort(), writes.map((req) => req.x).sort());
     console.log(
-      'PASS  Painting mid-stride keeps held keys and click-to-walk goals, even with a delayed save',
+      'PASS  Editing clicks select, and painting mid-stride preserves held WASD and arrow keys with a delayed save',
     );
   } finally {
     await p.close();
@@ -452,6 +456,31 @@ export async function checkTouchPlacement(browser, url, observe) {
     await tap('#back-groups');
     await amount(p, 1012);
     assert(!(await p.locator('#stamp-ghost').isVisible()));
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForTimeout(150);
+    const client = await p.context().newCDPSession(p);
+    const finger = (type, x, y) =>
+      client.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }],
+      });
+    await finger('touchStart', 99, 347);
+    await finger('touchMove', 195, 395);
+    await finger('touchEnd');
+    await p.locator('#area-bar').waitFor();
+    assert.equal(await p.locator('#tile-position').textContent(), '选区 3×2');
+    assert.equal((await pose(p)).x, 723, 'touch dragging selects and never walks');
+    const box = await p.locator('#walk-stick').boundingBox();
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2;
+    await finger('touchStart', x, y);
+    await finger('touchMove', x + 28, y);
+    await p.waitForFunction(() => JSON.parse(localStorage.getItem('pixelword.v1.pose')).x > 723.52);
+    await finger('touchEnd');
+    assert.equal(await p.locator('#tile-position').textContent(), '选区 3×2');
+    await tap('#area-clear');
+    await amount(p, 1012);
+    await client.detach();
     console.log(
       'PASS  Touch selection and confirmation, expanded palette, portrait/landscape fit and exact rotated anchor',
     );

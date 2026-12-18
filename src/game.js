@@ -4,6 +4,7 @@ import { World } from './world.js';
 import { setupCharacters } from './characters.js';
 import { startWeather } from './weather.js';
 import { cell } from './tiles.js';
+import { slide } from './collision.js';
 import { setupEditor } from './editor.js';
 import { loadMaterials } from './materials.js';
 
@@ -87,6 +88,7 @@ async function start() {
     screen.project(width, height);
     cx = Math.floor(viewW / 2) / zoom;
     let anchorY = Math.min(Math.floor(viewH / 2) + 21, toolTop - 8 - 28 * zoom);
+    if (editor?.selecting) anchorY = cy * zoom;
     if (fit && frame) {
       const tile = TILE * zoom;
       const left = frameBounds.left + (frame.ax + 0.5) * tile;
@@ -165,6 +167,34 @@ async function start() {
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
 
+  // The map always selects in edit mode. Touch movement has a separate
+  // control and only starts after a deliberate drag.
+  const stick = document.getElementById('walk-stick');
+  let steering = null;
+  function resetStick(e) {
+    if (e && e.pointerId !== steering?.id) return;
+    steering = null;
+    stick.lastElementChild.style.transform = '';
+  }
+  stick.onpointerdown = (e) => {
+    if (!editor.editing || !e.isPrimary || e.button !== 0) return;
+    stick.setPointerCapture(e.pointerId);
+    steering = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+  };
+  stick.onpointermove = (e) => {
+    if (e.pointerId !== steering?.id) return;
+    const dx = e.clientX - steering.x,
+      dy = e.clientY - steering.y,
+      r = Math.hypot(dx, dy);
+    steering.dx = r < 5 ? 0 : dx / r;
+    steering.dy = r < 5 ? 0 : dy / r;
+    if (r >= 5) editor.cancelWalk();
+    const distance = Math.min(10, r);
+    stick.lastElementChild.style.transform =
+      'translate(' + steering.dx * distance + 'px,' + steering.dy * distance + 'px)';
+  };
+  stick.onpointerup = stick.onpointercancel = stick.onlostpointercapture = resetStick;
+
   const targetFor = (clientX, clientY) => ({
     x: camera.x + (clientX / zoom - cx) / TILE,
     y: camera.y + (clientY / zoom - cy) / TILE,
@@ -172,7 +202,10 @@ async function start() {
   canvas.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
-    if (editor.pointerDown(e)) return;
+    if (editor.editing) {
+      editor.pointerDown(e);
+      return;
+    }
     pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, start: performance.now() };
     const dest = targetFor(pointer.x, pointer.y);
     goal = { x: cell(dest.x), y: cell(dest.y) };
@@ -199,6 +232,7 @@ async function start() {
 
   function stop() {
     editor?.cancelWalk();
+    resetStick();
     pointer = null;
     goal = null;
     keys.clear();
@@ -246,6 +280,7 @@ async function start() {
         return { x: cell(p.x), y: cell(p.y) };
       },
       walk(point) {
+        resetStick();
         pointer = null;
         goal = point;
         dirty = true;
@@ -260,6 +295,10 @@ async function start() {
   function move(dt, now) {
     let dx = Number(keyDown('right')) - Number(keyDown('left'));
     let dy = Number(keyDown('down')) - Number(keyDown('up'));
+    if (steering && (steering.dx || steering.dy)) {
+      dx = steering.dx;
+      dy = steering.dy;
+    }
     if (editor.walking) dx = dy = 0;
     let step = dt * speed;
     if (pointer && now - pointer.start >= 240) {
@@ -277,7 +316,24 @@ async function start() {
       }
     }
     const length = Math.hypot(dx, dy);
-    if (!length) {
+    const fromX = player.x,
+      fromY = player.y;
+    if (length) {
+      const mx = (dx / length) * step,
+        my = (dy / length) * step;
+      const next = editor.editing
+        ? { x: fromX + mx, y: fromY + my }
+        : slide(fromX, fromY, mx, my, editor.blocked);
+      player.x = next.x;
+      player.y = next.y;
+    }
+    const travel = Math.hypot(player.x - fromX, player.y - fromY);
+    if (travel < 1e-9) {
+      // Mode switches reset the frame clock. A zero-time frame is not a wall.
+      if (dt > 0 && goal && !editor.walking && !pointer?.steering) {
+        goal = null;
+        dirty = true;
+      }
       if (moving) {
         world.save(player.x, player.y, player.dir);
         moving = false;
@@ -293,13 +349,9 @@ async function start() {
     const wasSideways = player.dir === 1 || player.dir === 2;
     const sideways = Math.abs(dx) - Math.abs(dy) > (wasSideways ? -0.04 : 0.04) * length;
     player.dir = sideways ? (dx > 0 ? 2 : 1) : dy > 0 ? 0 : 3;
-    const fromX = player.x,
-      fromY = player.y;
     const oldX = cell(fromX),
       oldY = cell(fromY);
-    player.x += (dx / length) * step;
-    player.y += (dy / length) * step;
-    distance += step;
+    distance += travel;
     const x = cell(player.x),
       y = cell(player.y);
     if (x === oldX && y === oldY) return;
@@ -362,12 +414,14 @@ async function start() {
           if (editor.editing && stack.owner) {
             if (stack.empty) draw(stack.owner.fill, sx - 24, sy - 24);
             foreground.push(stack.owner.mark, sx + 8, sy + 8);
+            if (stack.blocked) foreground.push(art.blocked, sx - 20, sy - 20);
           }
         }
         // Keep multi-tile artwork readable. The coins underneath can still be collected.
         if (
           stack?.covered ||
           editor.placement.covers(x, y) ||
+          editor.selection.covers(x, y) ||
           !world.hasCoin(x, y) ||
           (Math.abs(px - sx) < 7 && Math.abs(py - sy) < 6)
         )
@@ -409,6 +463,7 @@ async function start() {
     }
     screen.present();
     editor.placement.project(ox, oy, tx, ty, zoom, toolTop);
+    editor.selection.project(ox, oy, tx, ty, zoom);
     dirty = false;
   }
   function tick(now) {

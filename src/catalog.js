@@ -77,17 +77,33 @@ const views = [
 ];
 export const usesTarget = (id) =>
   Boolean(catalog.get(baseId(id))?.multi || views.some((dirs) => dirs.includes(baseId(id))));
+// Apply an outer rotation or reflection to an already oriented cell.
+export const composeDirection = (d, outer) => ((d ^ outer) & 4) | ((outer + (outer & 4 ? -d : d)) & 3);
+export const transformPiece = (id, d) =>
+  id && d ? oriented(baseId(id), composeDirection(direction(id), d)) : id;
 export function turn(id, mirror = false) {
-  const key = baseId(id),
-    d = direction(id);
+  const key = baseId(id);
   const car = views.find((dirs) => dirs.includes(key));
   if (car) {
     const i = car.indexOf(key);
     if (!mirror) return car[(i + 1) % 4];
     if (i % 2 === 0) return car[(i + 2) % 4];
   }
-  const next = mirror ? ((d ^ 4) & 4) | ((4 - d) & 3) : (d & 4) | ((d + 1) & 3);
-  return oriented(key, next);
+  return transformPiece(id, mirror ? 4 : 1);
+}
+
+export function transformPoint({ w, h }, d, col, row) {
+  if (d & 4) col = w - 1 - col;
+  switch (d & 3) {
+    case 1:
+      return [h - 1 - row, col];
+    case 2:
+      return [w - 1 - col, h - 1 - row];
+    case 3:
+      return [row, w - 1 - col];
+    default:
+      return [col, row];
+  }
 }
 
 const shapes = new Map();
@@ -99,22 +115,9 @@ export function shapeFor(id) {
     swap = d & 1;
   const w = swap ? item.h : item.w,
     h = swap ? item.w : item.h;
-  function point(col, row) {
-    if (d & 4) col = item.w - 1 - col;
-    switch (d & 3) {
-      case 1:
-        return [item.h - 1 - row, col];
-      case 2:
-        return [item.w - 1 - col, item.h - 1 - row];
-      case 3:
-        return [row, item.w - 1 - col];
-      default:
-        return [col, row];
-    }
-  }
-  const [ax, ay] = point(item.ax, item.ay);
+  const [ax, ay] = transformPoint(item, d, item.ax, item.ay);
   const cells = item.cells.map(({ col, row, brush }) => {
-    const [x, y] = point(col, row);
+    const [x, y] = transformPoint(item, d, col, row);
     return { dx: x - ax, dy: y - ay, brush: oriented(brush, d) };
   });
   const shape = { id, w, h, ax, ay, multi: item.multi, cells };

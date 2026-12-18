@@ -8,6 +8,7 @@ import { createMap } from './map.mjs';
 import { editCell, layerOrder } from '../src/tiles.js';
 import { catalog } from '../src/catalog.js';
 import { mockWeather } from './fixtures.mjs';
+import { checkAreaRules, checkMapUpgrade, checkAreaFlow, checkLayerDrag } from './area-tests.mjs';
 import {
   checkCatalog,
   checkStampApi,
@@ -306,6 +307,8 @@ async function run(browser, url, observe, shared) {
 
 export async function checkTiles(browser, observe) {
   rules();
+  checkAreaRules();
+  await checkMapUpgrade();
   await checkCatalog();
   // No test can spend PX or leave a tile on the live server.
   const map = createMap(':memory:');
@@ -323,10 +326,18 @@ export async function checkTiles(browser, observe) {
     await checkContinuous(browser, base, observe);
     await checkPlacement(browser, base, observe, true);
     await checkDistrict(browser, base, observe);
-    await checkPlacement(browser, pathToFileURL(resolve('index.html')).href, observe, false);
-    await checkTouchPlacement(browser, pathToFileURL(resolve('index.html')).href, observe);
+    const file = pathToFileURL(resolve('index.html')).href;
+    await checkPlacement(browser, file, observe, false);
+    await checkTouchPlacement(browser, file, observe);
     await run(browser, base, observe, true);
-    await run(browser, pathToFileURL(resolve('index.html')).href, observe, false);
+    await run(browser, file, observe, false);
+    for (const [url, shared] of [
+      [base, true],
+      [file, false],
+    ]) {
+      await checkAreaFlow(browser, url, observe, shared);
+      await checkLayerDrag(browser, url, observe, shared);
+    }
   } finally {
     server.close();
     map.close();

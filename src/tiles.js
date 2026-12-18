@@ -19,10 +19,13 @@ export function validBrush(id) {
 }
 export const costOf = (tile) => (tile?.mine ? 0 : 1);
 export const tileKey = (x, y) => x + ',' + y;
+export const reach = 15;
+export const inReach = (point, origin) => (point.x - origin.x) ** 2 + (point.y - origin.y) ** 2 <= reach ** 2;
+export const rangeError = '超出 15 格，请靠近后再确认。';
 
 // The HTTP server and the self-contained file run the same edit rules.
 // Position is in tile units and points at the feet, even during diagonal motion.
-function checkPosition({ mode, px, py, x, y, layer }) {
+export function checkPosition({ mode, px, py, x, y, layer }) {
   if (mode !== 'edit') return { error: '请先切换到编辑模式。' };
   if (
     !Number.isFinite(px) ||
@@ -50,7 +53,11 @@ export function editCell(request, current, spent) {
     return { error: '余额不足，走到有金币的格子拾取 1 PX。' };
   if (brush === null) delete layers[layer];
   else layers[layer] = brush;
-  return { tile: { x, y, mine: true, layers, revision: revision + 1 }, cost, spent: spent + cost };
+  return {
+    tile: { x, y, mine: true, layers, blocked: !!current?.blocked, revision: revision + 1 },
+    cost,
+    spent: spent + cost,
+  };
 }
 
 // The client supplies only a catalog ID, a landing point and a snapshot.
@@ -74,7 +81,7 @@ export function planStamp(request, get) {
     cost += costOf(current);
     if (!current?.mine || current.layers[request.layer] !== cell.brush) same = false;
   }
-  return { cells, cost, same };
+  return { cells, cost, same, count: cells.length };
 }
 
 export function editStamp(request, get, spent) {
@@ -82,29 +89,44 @@ export function editStamp(request, get, spent) {
   if (error) return error;
   const plan = planStamp(request, get);
   if (!plan) return { error: '无效的组合素材。' };
+  return applyPlan(request, plan, spent);
+}
+
+// Validate both the place the user confirmed from and the actual arrival
+// point. All revisions are checked before any cells or PX are changed.
+export function applyPlan(request, plan, spent) {
   const { cells, cost, same } = plan;
   const { revisions, layer, earned } = request;
+  const start = request.origin ?? request;
   if (
+    !Number.isSafeInteger(start.x) ||
+    !Number.isSafeInteger(start.y) ||
+    cells.some((part) => !inReach(part, start) || !inReach(part, request))
+  )
+    return { error: rangeError };
+  if (
+    plan.stale ||
     !Array.isArray(revisions) ||
     revisions.length !== cells.length ||
     cost !== request.cost ||
     cells.some((cell, i) => cell.revision !== revisions[i])
   ) {
     return {
-      error: '范围内的瓦片已变化，请重新确认。',
+      error: plan.stale ? '复制的内容已更新，请重新复制。' : '范围内的瓦片已变化，请重新确认。',
       tiles: cells.map((cell) => cell.current).filter(Boolean),
       spent,
     };
   }
-  if (same) return { error: '这里已经放置过该素材。' };
+  if (same) return { error: '没有需要修改的瓦片。' };
   if (!Number.isSafeInteger(earned) || earned < spent + cost)
     return { error: '余额不足，需要 ' + cost + ' PX。', spent };
-  const tiles = cells.map(({ x, y, brush, revision, current }) => ({
-    x,
-    y,
-    mine: true,
-    revision: revision + 1,
-    layers: { ...current?.layers, [layer]: brush },
-  }));
+  const tiles = [];
+  for (const { x, y, brush, blocked, revision, current, skip } of cells) {
+    if (skip) continue;
+    const layers = { ...current?.layers };
+    if (brush === null) delete layers[layer];
+    else if (brush !== undefined) layers[layer] = brush;
+    tiles.push({ x, y, mine: true, revision: revision + 1, layers, blocked: blocked ?? !!current?.blocked });
+  }
   return { tiles, cost, spent: spent + cost };
 }

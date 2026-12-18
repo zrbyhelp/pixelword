@@ -99,7 +99,8 @@ export function createPlacement() {
               ? tile / 2 + 5
               : -tile / 2 - 30;
       price.style.top = top + 'px';
-      price.style.left = Math.max(39 - sx, Math.min(innerWidth - sx - 39, 0)) + 'px';
+      const middle = top === above || top === below ? ((shape.w - 1) / 2 - shape.ax) * tile : 0;
+      price.style.left = Math.max(39 - sx, Math.min(innerWidth - sx - 39, middle)) + 'px';
     },
   };
 }

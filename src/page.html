@@ -36,6 +36,7 @@
 </head>
 <body>
   <canvas id="field" tabindex="0" aria-label="像素地图。按 WASD、方向键或点按地图移动，滚轮缩放，经过瓦片自动拾取像素币。"></canvas>
+  <div id="area-preview" aria-hidden="true" hidden><canvas id="area-ghost"></canvas></div>
   <div id="placement" aria-hidden="true" hidden>
     <canvas id="stamp-ghost"></canvas>
     <span id="stamp-price" class="cut" hidden></span>
@@ -73,7 +74,7 @@
   <section id="tile-tools" aria-label="地图编辑" hidden>
     <div id="layers" class="cut wallet" hidden>
       <div class="cut">
-        <header>地图图层<button id="close-layers" class="close" aria-label="关闭图层"></button></header>
+        <header>地图图层<span>拖动排序</span><button id="close-layers" class="close" aria-label="关闭图层"></button></header>
         <div id="layer-list" role="group" aria-label="选择编辑图层"></div>
         <div id="layer-add">
           <button id="add-below" title="在人物下方新增一层">＋ 人物下方</button>
@@ -84,6 +85,10 @@
     <div id="toolbox" class="cut wallet">
       <div class="cut tools-in">
         <div class="tool-line">
+          <button id="walk-stick" class="cut" aria-label="拖动摇杆移动人物" title="拖动摇杆移动人物">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0l4 5H8zm0 24l-4-5h8zM0 12l5-4v8zm24 0l-5 4V8z"/></svg>
+            <span></span>
+          </button>
           <button id="layers-toggle" class="cut" aria-expanded="false" aria-controls="layers" title="选择地图图层">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 6l9-5 9 5-9 5zM1 9l9 5 9-5v3l-9 5-9-5z"/></svg>
             <span id="layer-name">地面</span>
@@ -91,6 +96,7 @@
           </button>
           <div class="tile-info"><span id="tile-position"></span><span id="tile-owner"></span></div>
           <span id="brush-name"></span>
+          <button id="cancel-stamp" type="button" class="cut" title="取消组合，返回框选（Esc）" aria-label="取消组合" hidden>取消</button>
           <div id="directions" role="group" aria-label="素材方向" hidden>
             <button id="rotate" class="cut" aria-label="顺时针旋转" title="顺时针旋转 90°（R）" aria-keyshortcuts="R">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 2h5v2H8v1H6v2H4v6h2v2h2v1h5v-1h2v-2h1v-2h2v3h-1v2h-2v2H6v-1H4v-2H2V7h1V5h2V3h3zM13 0h2v2h2v2h2v5h-7V7h3V5h-2z"/></svg>
@@ -100,6 +106,18 @@
             </button>
           </div>
           <button id="paint" class="cut" disabled title="确认操作（空格键）">选择瓦片</button>
+        </div>
+        <div id="area-bar" role="group" aria-label="选区操作" hidden>
+          <span id="area-count"></span>
+          <button class="cut" data-op="paint" title="铺设整个选区的当前层">铺设</button>
+          <button class="cut" data-op="empty" title="只填当前层的空格">填空</button>
+          <button class="cut" data-op="edge" title="只铺选区四周">描边</button>
+          <button class="cut" data-op="erase" title="擦除选区的当前层（Delete）">擦除</button>
+          <button class="cut" data-op="block" title="设置阻挡，游玩时不能通过">阻挡</button>
+          <button class="cut" data-op="allow" title="解除阻挡，恢复通行">通行</button>
+          <button class="cut" id="area-copy" title="复制当前层（Ctrl+C）">复制</button>
+          <button class="cut" data-op="paste" title="粘贴到当前层，跳过空白（Ctrl+V）">粘贴</button>
+          <button class="cut" id="area-clear" aria-label="取消选区" title="取消选区（Esc）"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5l2-2 5 5 5-5 2 2-5 5 5 5-2 2-5-5-5 5-2-2 5-5z"/></svg></button>
         </div>
         <div id="library-line" hidden>
           <button id="back-groups" class="cut" aria-label="返回分类">

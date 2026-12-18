@@ -320,6 +320,16 @@ export async function atlas() {
     return { fill, mark };
   }
   const owners = { mine: ownerSprites(true, 88), other: ownerSprites(false, 155) };
+  const blocked = part(205, 222, 16, 16, ctx=>{
+    for(const [edge,color] of [[0,'#4b2235'],[2,'#ea5264']]){
+      ctx.fillStyle=color;
+      ctx.fillRect(edge+3,edge,10-edge*2,16-edge*2);
+      ctx.fillRect(edge,edge+3,16-edge*2,10-edge*2);
+      ctx.fillRect(edge+1,edge+1,14-edge*2,14-edge*2);
+    }
+    ctx.fillStyle='#fff0cb';
+    ctx.fillRect(4,7,8,2);
+  });
   return {
     image,
     tiles,
@@ -333,6 +343,7 @@ export async function atlas() {
     select,
     remove,
     owners,
+    blocked,
     addMaterial,
     previewMaterial,
     body,
