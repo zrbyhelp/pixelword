@@ -62,10 +62,10 @@ button canvas {
   color: #fff;
 }
 #open-source .inside {
-  height: 52px;
-  padding: 0 14px;
-  gap: 8px;
-  font-size: 15px;
+  width: 52px;
+  aspect-ratio: 1;
+  padding: 0;
+  justify-content: center;
 }
 #open-source svg {
   width: 24px;
@@ -615,7 +615,7 @@ dialog p {
     align-items: end;
   }
   #open-source .inside {
-    height: 45px;
+    width: 45px;
   }
   #count {
     max-width: min(130px, 38vw);

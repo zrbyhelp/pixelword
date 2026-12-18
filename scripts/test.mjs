@@ -53,6 +53,10 @@ async function checkHud(page) {
   assert.equal(await source.getAttribute('href'), 'https://github.com/zrbyhelp/pixelword');
   assert.equal(await source.getAttribute('target'), '_blank');
   assert.equal(await source.locator('svg').isVisible(), true);
+  assert.equal((await source.textContent()).trim(), '', 'GitHub link shows only the icon');
+  assert.match(await source.getAttribute('aria-label'), /GitHub/);
+  const badge = await source.boundingBox();
+  assert(Math.abs(badge.width - badge.height) < 1, 'GitHub button is square');
   const right = await page.locator('#world-links').boundingBox();
   assert(
     right.x > icons.x + icons.width && right.x + right.width <= page.viewportSize().width,
