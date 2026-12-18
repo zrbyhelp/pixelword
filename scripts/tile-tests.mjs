@@ -6,7 +6,16 @@ import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import { createMap } from './map.mjs';
 import { editCell, layerOrder } from '../src/tiles.js';
+import { catalog } from '../src/catalog.js';
 import { mockWeather } from './fixtures.mjs';
+import {
+  checkCatalog,
+  checkStampApi,
+  checkContinuous,
+  checkPlacement,
+  checkDistrict,
+  checkTouchPlacement,
+} from './placement-tests.mjs';
 
 function rules() {
   const req = {
@@ -82,7 +91,19 @@ function pngTile(size = 48) {
   return { name: 'tile.png', mimeType: 'image/png', buffer: PNG.sync.write(img) };
 }
 const wallet = (p) => p.locator('#count').getAttribute('aria-label');
-const select = (p, name) => p.locator('[data-brush="' + name + '"]').click();
+async function select(p, name) {
+  const swatch = p.locator('[data-brush="' + name + '"]');
+  if (!(await swatch.isVisible())) {
+    const back = p.locator('#back-groups');
+    if (await back.isVisible()) await back.click();
+    const item = catalog.get(name);
+    if (item) {
+      await p.locator('[data-group="' + item.category + '"]').click();
+      if (!(await swatch.isVisible())) await p.locator('#brush-search').fill(item.name);
+    }
+  }
+  await swatch.click();
+}
 const enter = (p) => p.locator('#edit-mode').click();
 const leave = (p) => p.locator('#play-mode').click();
 async function layer(p, name) {
@@ -128,6 +149,14 @@ async function run(browser, url, observe, shared) {
   assert.equal(await a.locator('#tile-owner').isVisible(), true);
   await select(a, 'grass');
   assert(await a.locator('#paint').isDisabled(), 'no funds');
+  await select(a, 'citadel');
+  await a.locator('#placement.insufficient #stamp-ghost').waitFor();
+  assert.equal(await a.locator('#stamp-price').textContent(), '60 PX');
+  assert.equal(await a.locator('#paint').isDisabled(), true);
+  await a.mouse.click(550, 401);
+  assert.equal(await wallet(a), '0 PX');
+  await a.keyboard.press('Escape');
+  assert.equal(await bar.isVisible(), true);
   await a.keyboard.press('Escape');
   assert.equal(await bar.isVisible(), false);
   await walk(a);
@@ -277,6 +306,7 @@ async function run(browser, url, observe, shared) {
 
 export async function checkTiles(browser, observe) {
   rules();
+  await checkCatalog();
   // No test can spend PX or leave a tile on the live server.
   const map = createMap(':memory:');
   const html = await readFile('index.html');
@@ -289,6 +319,12 @@ export async function checkTiles(browser, observe) {
   try {
     const base = 'http://127.0.0.1:' + server.address().port + '/';
     await concurrency(base);
+    await checkStampApi(base);
+    await checkContinuous(browser, base, observe);
+    await checkPlacement(browser, base, observe, true);
+    await checkDistrict(browser, base, observe);
+    await checkPlacement(browser, pathToFileURL(resolve('index.html')).href, observe, false);
+    await checkTouchPlacement(browser, pathToFileURL(resolve('index.html')).href, observe);
     await run(browser, base, observe, true);
     await run(browser, pathToFileURL(resolve('index.html')).href, observe, false);
   } finally {

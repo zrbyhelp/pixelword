@@ -107,7 +107,7 @@ export function createSurface(canvas, atlas) {
   return {
     updateAtlas() {
       const size = material.uniforms.dimensions.value;
-      if (size.y !== atlas.height) {
+      if (size.x !== atlas.width || size.y !== atlas.height) {
         texture.dispose();
         size.set(atlas.width, atlas.height);
       }

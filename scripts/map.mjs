@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { editCell, custom } from '../src/tiles.js';
+import { editCell, editStamp, custom } from '../src/tiles.js';
 
 // Only the local game server writes this file. Store custom pixel data once,
 // even if a path or floor uses the same imported tile a thousand times.
@@ -23,7 +23,9 @@ export function createMap(filename) {
   `);
   const sql = (q) => db.prepare(q);
   const spending = sql('SELECT amount FROM spending WHERE player=?');
-  const charge = sql('INSERT INTO spending VALUES (?,1) ON CONFLICT(player) DO UPDATE SET amount=amount+1');
+  const charge = sql(
+    'INSERT INTO spending VALUES (?,?) ON CONFLICT(player) DO UPDATE SET amount=amount+excluded.amount',
+  );
   const cell = sql('SELECT * FROM cells WHERE x=? AND y=?');
   const sequence = sql('SELECT coalesce(max(changed),0) AS id FROM cells');
   const area = sql('SELECT * FROM cells WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ? AND changed > ?');
@@ -43,7 +45,7 @@ export function createMap(filename) {
     )
       return { error: '无效的地图请求。' };
     const player = createHash('sha256').update(req.player).digest('hex');
-    const spent = spending.get(player)?.amount ?? 0;
+    const amount = () => spending.get(player)?.amount ?? 0;
     function decode(row) {
       const { x, y, revision, owner, layers } = row;
       return { x, y, revision, mine: owner === player, layers: JSON.parse(layers) };
@@ -58,38 +60,52 @@ export function createMap(filename) {
     }
     const { x, y } = req;
     if (req.action === 'read') {
+      const spent = amount();
       const cursor = sequence.get().id;
       const since = Number.isSafeInteger(req.since) && req.since <= cursor ? req.since : 0;
       if (since === cursor) return { cursor, spent, tiles: [] };
       const tiles = area.all(x - 256, x + 256, y - 256, y + 256, since).map(decode);
       return { cursor, spent, tiles, images: pixelsOf(tiles), levels: levels.all().map((r) => r.name) };
     }
-    if (req.action !== 'paint') return { error: '无效操作。' };
+    if (req.action !== 'paint' && req.action !== 'stamp') return { error: '无效操作。' };
+    function get(x, y) {
+      const row = cell.get(x, y);
+      return row ? decode(row) : null;
+    }
     // Ownership, layer contents and the PX debit succeed or fail together.
     db.exec('BEGIN IMMEDIATE');
     try {
-      const row = cell.get(x, y);
-      const current = row ? decode(row) : null;
-      if (current) {
-        const images = pixelsOf([current]);
-        for (const k in current.layers) current.layers[k] = images[current.layers[k]] ?? current.layers[k];
+      const spent = amount();
+      let result;
+      if (req.action === 'stamp') {
+        result = editStamp(req, get, spent);
+        if (result.tiles) result.images = pixelsOf(result.tiles);
+      } else {
+        const current = get(x, y);
+        if (current) {
+          const images = pixelsOf([current]);
+          for (const k in current.layers) current.layers[k] = images[current.layers[k]] ?? current.layers[k];
+        }
+        result = editCell(req, current, spent);
+        if (result.error) Object.assign(result, { tile: current, spent });
       }
-      const result = editCell(req, current, spent);
       if (!result.error) {
-        const tile = result.tile;
-        const packed = { ...tile.layers };
-        for (const key in packed)
-          if (custom(packed[key])) {
-            const id = '@' + createHash('sha256').update(packed[key]).digest('hex');
-            remember.run(id, packed[key]);
-            packed[key] = id;
-          }
-        put.run(x, y, player, tile.revision, sequence.get().id + 1, JSON.stringify(packed));
-        if (result.cost) charge.run(player);
+        let change = sequence.get().id;
+        for (const tile of result.tiles ?? [result.tile]) {
+          const packed = { ...tile.layers };
+          for (const key in packed)
+            if (custom(packed[key])) {
+              const id = '@' + createHash('sha256').update(packed[key]).digest('hex');
+              remember.run(id, packed[key]);
+              packed[key] = id;
+            }
+          put.run(tile.x, tile.y, player, tile.revision, ++change, JSON.stringify(packed));
+        }
+        if (result.cost) charge.run(player, result.cost);
         addLevel.run(req.layer);
       }
       db.exec('COMMIT');
-      return result.error ? { ...result, tile: current, spent } : result;
+      return result;
     } catch (error) {
       db.exec('ROLLBACK');
       throw error;

@@ -5,6 +5,7 @@ import { setupCharacters } from './characters.js';
 import { startWeather } from './weather.js';
 import { cell } from './tiles.js';
 import { setupEditor } from './editor.js';
+import { loadMaterials } from './materials.js';
 
 const canvas = document.getElementById('field');
 const guide = document.getElementById('guide');
@@ -27,7 +28,8 @@ const bindings = {
 };
 
 async function start() {
-  const art = await atlas();
+  const [art] = await Promise.all([atlas(), loadMaterials()]);
+  let editor;
   const screen = createSurface(canvas, art.image);
   const draw = screen.draw;
   const world = new World();
@@ -48,16 +50,54 @@ async function start() {
   const effects = [];
   const foreground = [];
   const tools = document.getElementById('tile-tools');
+  const counter = document.getElementById('counter');
+  const links = document.getElementById('world-links');
   let toolTop = Infinity;
+  let frame = null,
+    fit = false,
+    manualZoom = 1,
+    frameBounds;
+
+  // Reserve room for a complete stamp at the player's feet. This is a
+  // temporary view only. User-controlled wheel zoom always takes precedence.
+  function frameView() {
+    targetZoom = manualZoom;
+    if (fit && frame) {
+      const left = counter.getBoundingClientRect(),
+        right = links.getBoundingClientRect();
+      const bottom = Math.min(viewH, toolTop) - 10;
+      // Wide buildings fit below the controls. Tall ones can also use the
+      // corridor between the wallet and the weather display.
+      const lower = { left: 8, right: viewW - 8, top: Math.max(left.bottom, right.bottom) + 6, bottom };
+      const middle = { left: left.right + 6, right: right.left - 6, top: 10, bottom };
+      const size = (box) =>
+        Math.min(
+          manualZoom * TILE,
+          Math.floor(Math.min((box.right - box.left) / frame.w, (box.bottom - box.top) / frame.h)),
+        );
+      frameBounds = size(middle) > size(lower) ? middle : lower;
+      targetZoom = Math.min(manualZoom, Math.max(10, size(frameBounds)) / TILE);
+    }
+    project();
+  }
 
   function project() {
     width = viewW / zoom;
     height = viewH / zoom;
     screen.project(width, height);
     cx = Math.floor(viewW / 2) / zoom;
-    const anchorY = Math.min(Math.floor(viewH / 2) + 21, toolTop - 8 - 28 * zoom);
+    let anchorY = Math.min(Math.floor(viewH / 2) + 21, toolTop - 8 - 28 * zoom);
+    if (fit && frame) {
+      const tile = TILE * zoom;
+      const left = frameBounds.left + (frame.ax + 0.5) * tile;
+      const right = frameBounds.right - (frame.w - frame.ax - 0.5) * tile;
+      const top = frameBounds.top + (frame.ay + 0.5) * tile;
+      const bottom = frameBounds.bottom - (frame.h - frame.ay - 0.5) * tile;
+      if (right >= left) cx = Math.max(left, Math.min(right, cx * zoom)) / zoom;
+      if (bottom >= top) anchorY = Math.max(top, Math.min(bottom, anchorY));
+    }
     cy = Math.max(0, anchorY) / zoom;
-    halfW = Math.ceil(width / (TILE * 2)) + 2;
+    halfW = Math.ceil(Math.max(cx, width - cx) / TILE) + 2;
     halfH = Math.ceil(Math.max(cy, height - cy) / TILE) + 2;
     dirty = true;
   }
@@ -66,13 +106,13 @@ async function start() {
     viewH = Math.max(1, canvas.clientHeight);
     screen.resize(viewW, viewH);
     toolTop = tools.hidden ? Infinity : tools.getBoundingClientRect().top;
-    project();
+    frameView();
   }
   resize();
   window.addEventListener('resize', resize);
   new ResizeObserver(() => {
     toolTop = tools.hidden ? Infinity : tools.getBoundingClientRect().top;
-    project();
+    frameView();
   }).observe(tools);
 
   canvas.addEventListener(
@@ -86,7 +126,9 @@ async function start() {
       wheelStep = Math.max(0, Math.min(zoomStops.length - 1, wheelStep - steps));
       const i = Math.floor(wheelStep);
       const next = zoomStops[i + 1] ?? zoomStops[i];
-      targetZoom = zoomStops[i] + (next - zoomStops[i]) * (wheelStep - i);
+      fit = false;
+      manualZoom = zoomStops[i] + (next - zoomStops[i]) * (wheelStep - i);
+      frameView();
     },
     { passive: false },
   );
@@ -103,9 +145,19 @@ async function start() {
     return false;
   }
   window.addEventListener('keydown', (e) => {
-    if (editor.busy || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (
+      e.target.tagName === 'INPUT' ||
+      e.isComposing ||
+      document.querySelector('dialog[open]') ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey
+    )
+      return;
     if (bindings[e.code]) {
       e.preventDefault();
+      if (editor.walking && e.repeat) return;
+      editor.cancelWalk();
       keys.add(e.code);
       pointer = null;
       goal = null;
@@ -118,18 +170,21 @@ async function start() {
     y: camera.y + (clientY / zoom - cy) / TILE,
   });
   canvas.addEventListener('pointerdown', (e) => {
-    if (editor.busy || !e.isPrimary || e.button !== 0) return;
+    if (!e.isPrimary || e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
+    if (editor.pointerDown(e)) return;
     pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, start: performance.now() };
     const dest = targetFor(pointer.x, pointer.y);
     goal = { x: cell(dest.x), y: cell(dest.y) };
   });
   canvas.addEventListener('pointermove', (e) => {
+    editor.pointerMove(e);
     if (e.pointerId !== pointer?.id) return;
     pointer.x = e.clientX;
     pointer.y = e.clientY;
   });
   function release(e) {
+    editor.pointerUp(e);
     if (pointer?.id !== e.pointerId) return;
     if (performance.now() - pointer.start >= 240 || e.type !== 'pointerup') goal = null;
     pointer = null;
@@ -137,9 +192,13 @@ async function start() {
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('lostpointercapture', release);
   canvas.addEventListener('pointercancel', release);
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    editor.cancelPreview();
+  });
 
   function stop() {
+    editor?.cancelWalk();
     pointer = null;
     goal = null;
     keys.clear();
@@ -163,7 +222,7 @@ async function start() {
     screen.updateAtlas();
     dirty = true;
   });
-  const editor = setupEditor(
+  editor = setupEditor(
     world,
     player,
     art,
@@ -175,11 +234,33 @@ async function start() {
       screen.updateAtlas();
       dirty = true;
     },
+    {
+      frame(shape) {
+        if (frame === shape) return;
+        frame = shape;
+        fit = Boolean(frame);
+        frameView();
+      },
+      locate(e) {
+        const p = targetFor(e.clientX, e.clientY);
+        return { x: cell(p.x), y: cell(p.y) };
+      },
+      walk(point) {
+        pointer = null;
+        goal = point;
+        dirty = true;
+      },
+      cancel() {
+        goal = null;
+        dirty = true;
+      },
+    },
   );
 
   function move(dt, now) {
     let dx = Number(keyDown('right')) - Number(keyDown('left'));
     let dy = Number(keyDown('down')) - Number(keyDown('up'));
+    if (editor.walking) dx = dy = 0;
     let step = dt * speed;
     if (pointer && now - pointer.start >= 240) {
       pointer.steering = true;
@@ -283,7 +364,14 @@ async function start() {
             foreground.push(stack.owner.mark, sx + 8, sy + 8);
           }
         }
-        if (!world.hasCoin(x, y) || (Math.abs(px - sx) < 7 && Math.abs(py - sy) < 6)) continue;
+        // Keep multi-tile artwork readable. The coins underneath can still be collected.
+        if (
+          stack?.covered ||
+          editor.placement.covers(x, y) ||
+          !world.hasCoin(x, y) ||
+          (Math.abs(px - sx) < 7 && Math.abs(py - sy) < 6)
+        )
+          continue;
         // Desynchronise glints, so the entire grid never flashes at once.
         const seed = ((Math.imul(x, 17911) ^ Math.imul(y, 57947)) >>> 0) % 6317;
         const beat = reduced ? 1200 : (now + seed) % 6300;
@@ -320,6 +408,7 @@ async function start() {
       if (i === effects.length - 1) draw(art.plus, px + 16, py - 34 - 17 * t);
     }
     screen.present();
+    editor.placement.project(ox, oy, tx, ty, zoom, toolTop);
     dirty = false;
   }
   function tick(now) {

@@ -23,6 +23,7 @@ const license = [
   await readFile('LICENSE', 'utf8'),
   'Three.js\n' + (await readFile('node_modules/three/LICENSE', 'utf8')),
   'GitHub Octicons · mark-github\n' + (await readFile('assets/Octicons-LICENSE', 'utf8')),
+  await readFile('assets/Tile-Credits.txt', 'utf8'),
 ].join('\n');
 const html = template
   .replace('/* UI */', () => ui)

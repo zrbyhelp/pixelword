@@ -1,4 +1,10 @@
-import { custom, tileNames, validBrush } from './tiles.js';
+import spriteSheet from '../assets/tiles.png';
+import { custom, validBrush } from './tiles.js';
+import { baseId, direction, pieceOf, tileNames } from './catalog.js';
+
+const sheet = new Image();
+sheet.src = spriteSheet;
+export const loadMaterials = () => sheet.decode();
 
 export function surface(size = 48) {
   const canvas = document.createElement('canvas');
@@ -194,12 +200,48 @@ function material(id) {
   return image;
 }
 
-export function materialImage(id) {
+// Palette thumbnails never allocate sprites in the game's WebGL texture.
+export function thumbnail(item, id = item.id) {
+  if (item.x === undefined) return materialImage(id);
+  const image = surface(item.w * 16);
+  image.height = item.h * 16;
+  image
+    .getContext('2d')
+    .drawImage(sheet, item.x * 16, item.y * 16, image.width, image.height, 0, 0, image.width, image.height);
+  return orient(image, direction(id));
+}
+
+function sourceImage(id) {
+  const piece = pieceOf(id);
+  if (piece) {
+    const image = surface(),
+      ctx = image.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sheet, piece.x * 16, piece.y * 16, 16, 16, 0, 0, 48, 48);
+    return image;
+  }
   if (Object.hasOwn(tileNames, id)) return material(id);
   if (!custom(id) || !validBrush(id)) throw new Error('无法读取瓦片。');
   const pixels = Uint8ClampedArray.from(atob(id.slice(3)), (s) => s.charCodeAt(0));
   const image = surface();
   image.getContext('2d').putImageData(new ImageData(pixels, 48, 48), 0, 0);
+  return image;
+}
+
+export function materialImage(id) {
+  return orient(sourceImage(baseId(id)), direction(id));
+}
+
+function orient(source, d) {
+  if (!d) return source;
+  const image = surface(d & 1 ? source.height : source.width);
+  image.height = d & 1 ? source.width : source.height;
+  const ctx = image.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(image.width / 2, image.height / 2);
+  ctx.rotate(((d & 3) * Math.PI) / 2);
+  if (d & 4) ctx.scale(-1, 1);
+  ctx.drawImage(source, -source.width / 2, -source.height / 2);
   return image;
 }
 

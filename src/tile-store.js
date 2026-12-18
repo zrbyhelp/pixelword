@@ -1,4 +1,4 @@
-import { editCell, tileKey } from './tiles.js';
+import { editCell, editStamp, footprint, tileKey } from './tiles.js';
 
 function playerId() {
   const key = 'pixelword.builder.v1';
@@ -29,7 +29,12 @@ function localRequest(db, req) {
     const store = tx.objectStore('map');
     const key = tileKey(req.x, req.y);
     const amount = store.get('spent');
-    const record = read ? store.getAll() : store.get(key);
+    const stamp = req.action === 'stamp';
+    const cells = stamp ? footprint(req) : null;
+    const requests = cells?.map(({ x, y }) => store.get(tileKey(x, y)));
+    // IndexedDB completes requests in order inside one transaction. Only read
+    // the cells in the footprint, even if the offline map is very large.
+    const record = read ? store.getAll() : (requests?.at(-1) ?? store.get(key));
     let output;
     record.onsuccess = () => {
       const spent = amount.result ?? 0;
@@ -41,13 +46,16 @@ function localRequest(db, req) {
         };
         return;
       }
-      output = editCell(req, record.result, spent);
+      if (stamp) {
+        const rows = new Map(cells?.map(({ x, y }, i) => [tileKey(x, y), requests[i].result]));
+        output = editStamp(req, (x, y) => rows.get(tileKey(x, y)), spent);
+      } else output = editCell(req, record.result, spent);
       if (output.error) {
-        output.tile = record.result;
+        if (!stamp) output.tile = record.result;
         output.spent = spent;
         return;
       }
-      store.put(output.tile, key);
+      for (const tile of output.tiles ?? [output.tile]) store.put(tile, tileKey(tile.x, tile.y));
       store.put({ level: req.layer }, 'level:' + req.layer);
       store.put(output.spent, 'spent');
     };
@@ -67,7 +75,7 @@ export function mapStorage(update) {
       if (local) {
         db ??= await localMap();
         const result = await localRequest(db, req);
-        if (!result.error && req.action === 'paint') channel?.postMessage('changed');
+        if (!result.error && req.action !== 'read') channel?.postMessage('changed');
         return result;
       }
       const response = await fetch('/api/tiles', {

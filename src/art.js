@@ -160,24 +160,35 @@ export async function atlas() {
   let light = '',
     column = 0,
     row = 0,
-    strip = 0;
+    block;
+  const free = [
+    [256, 0],
+    [0, 256],
+    [256, 256],
+  ];
   // Reserve the first 256x256 block for the character, HUD and coins.
   // Each new block contains 25 independent tile sprites with gutters.
   function nextSlot() {
     if (!row && !column) {
-      strip++;
-      if ((strip + 1) * 256 > image.width * (image.height / 256)) {
+      if (!free.length) {
         const copy = document.createElement('canvas');
         copy.width = image.width;
         copy.height = image.height;
         copy.getContext('2d').drawImage(image, 0, 0);
-        image.height += 256;
+        // Grow in two dimensions so a town full of distinct house pieces
+        // doesn't overflow the GPU's maximum texture height.
+        if (image.width < image.height) image.width *= 2;
+        else image.height *= 2;
         c.imageSmoothingEnabled = false;
         c.drawImage(copy, 0, 0);
+        for (let y = 0; y < image.height; y += 256)
+          for (let x = 0; x < image.width; x += 256)
+            if (x >= copy.width || y >= copy.height) free.push([x, y]);
       }
+      block = free.pop();
     }
-    const x = (strip % 2) * 256 + column * stride + 1;
-    const y = Math.floor(strip / 2) * 256 + row * stride + 1;
+    const x = block[0] + column * stride + 1;
+    const y = block[1] + row * stride + 1;
     if (++column === 5) {
       column = 0;
       row = (row + 1) % 5;

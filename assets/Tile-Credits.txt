@@ -1,0 +1,38 @@
+Pixelword · 场景素材来源
+
+assets/tiles.png 及网页内嵌图集中的第三方美术各自沿用以下许可。
+Pixelword 对原图做了裁剪、去间隔、像素缩放和拼版，调整了部分素材的
+颜色和透明区域，并将若干素材重新组合为建筑、庭院和街区等场景。
+游戏中可以旋转、翻转这些图案。原作者未参与本项目的制作或背书。
+
+Serene Village · revamped · RPG Tileset [16x16] (v1.9)
+LimeZu
+https://limezu.itch.io/serenevillagerevamped
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Source sheet and attribution
+https://github.com/Finnchen123/WFC_Landscape/tree/68b9652b4844582ae43e8e6ff6ec8ff0cfb5e54d/contents/ui/assets/SereneVillage
+
+Ninja Adventure · Asset Pack
+Pixel-Boy & AAA
+https://pixel-boy.itch.io/ninja-adventure-asset-pack
+Creative Commons Zero 1.0 Universal (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Kenney · 2D assets
+https://kenney.nl/assets
+Creative Commons Zero 1.0 Universal (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+  Tiny Town, Tiny Dungeon, Tiny Battle, Tiny Ski, Tiny Farm, Tiny City,
+  Tiny Factory, RPG Urban Pack, Roguelike RPG Pack (Kenney & Lynn Evers),
+  Roguelike Modern City, Roguelike Indoor Pack, Roguelike Dungeon Pack,
+  Holiday Pack 2016, RTS Medieval (Pixel), Pico-8 City, Pixel Vehicle Pack,
+  Pixel Platformer Farm Expansion, Pixel Platformer Food Expansion,
+  Pixel Platformer Industrial Expansion, Topdown Shooter (Pixel),
+  Pirate Pack, Micro Roguelike, Pixel Shmup, Tower Defense,
+  Retro Textures Fantasy, Retro Textures Liminal, Foliage Sprites.
+
+Source archives
+https://github.com/bill2432/kenney-2d-mirror/tree/0bad91b963b136b84068c03b000397c38b8c9390
+https://github.com/eturner58/game-assets/tree/92bba139f7f3c6df8b0b5fbcd5379f0fb46ac889/kenney/2D%20assets
